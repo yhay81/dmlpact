@@ -24,7 +24,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-      - run: cargo build --release --locked -p sqlparser --features sqlparser/visitor
+      - run: cargo build --release --locked -p sqlparser
       - name: Archive the compiled SQL grammar
         run: tar -czf sql-build.tar.gz target/release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
