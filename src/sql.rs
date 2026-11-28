@@ -149,6 +149,8 @@ fn analyze_insert(insert: &Insert) -> AppResult<StatementDetails> {
         || insert.or.is_some()
         || insert.ignore
         || insert.table_alias.is_some()
+        || insert.by_name
+        || insert.overriding.is_some()
         || insert.overwrite
         || !insert.assignments.is_empty()
         || insert.partitioned.is_some()
@@ -252,6 +254,8 @@ fn analyze_insert(insert: &Insert) -> AppResult<StatementDetails> {
 
 fn analyze_update(update: &Update) -> AppResult<StatementDetails> {
     if !update.optimizer_hints.is_empty()
+        || update.on_cluster.is_some()
+        || update.settings.is_some()
         || update.from.is_some()
         || update.returning.is_some()
         || update.output.is_some()
@@ -290,6 +294,8 @@ fn analyze_update(update: &Update) -> AppResult<StatementDetails> {
 
 fn analyze_delete(delete: &Delete) -> AppResult<StatementDetails> {
     if !delete.optimizer_hints.is_empty()
+        || delete.on_cluster.is_some()
+        || delete.settings.is_some()
         || !delete.tables.is_empty()
         || delete.using.is_some()
         || delete.returning.is_some()
@@ -469,6 +475,13 @@ mod tests {
         let analyzed = analyze("INSERT INTO events (id, name) VALUES (1, 'a'), (2, 'b')")
             .expect("values insert should parse");
         assert_eq!(analyzed.inserted_rows, 2);
+    }
+
+    #[test]
+    fn rejects_insert_identity_override() {
+        let error = analyze("INSERT INTO events (id) OVERRIDING USER VALUE VALUES (1)")
+            .expect_err("only plain INSERT VALUES is supported");
+        assert_eq!(error.code, "insert_form_denied");
     }
 
     #[test]
