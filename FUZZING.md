@@ -25,7 +25,7 @@ cargo +nightly fuzz cmin sql_document
 
 Minimization rewrites the local corpus; the tracked seeds are kept in
 `fuzz/seeds/`. The three ClusterFuzzLite workflows can also be started from
-GitHub Actions with **Run workflow**. The continuous build saves the binary
+GitHub Actions with **Run workflow**. The comparison build saves the binary
 for comparison, batch fuzzing can upload SARIF, and pruning maintains the
 hosted corpus. They run only when dispatched. GitHub-hosted jobs have a
 one-minute limit, including setup; use the local commands for full runs.
