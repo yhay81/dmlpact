@@ -1,8 +1,6 @@
 name: ClusterFuzzLite corpus pruning
 
 on:
-  schedule:
-    - cron: "34 13 * * 2"
   workflow_dispatch:
 
 permissions: {}
