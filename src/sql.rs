@@ -2,8 +2,8 @@ use std::{fs, ops::ControlFlow, path::Path};
 
 use sqlparser::{
     ast::{
-        visit_expressions, Delete, Expr, FromTable, Insert, ObjectName, SetExpr, Statement,
-        TableFactor, TableObject, TableWithJoins, Update, Value,
+        visit_expressions, Delete, Expr, FromTable, InTarget, Insert, ObjectName, SetExpr,
+        Statement, TableFactor, TableObject, TableWithJoins, Update, Value,
     },
     dialect::PostgreSqlDialect,
     parser::Parser,
@@ -149,6 +149,8 @@ fn analyze_insert(insert: &Insert) -> AppResult<StatementDetails> {
         || insert.or.is_some()
         || insert.ignore
         || insert.table_alias.is_some()
+        || insert.by_name
+        || insert.overriding.is_some()
         || insert.overwrite
         || !insert.assignments.is_empty()
         || insert.partitioned.is_some()
@@ -252,6 +254,8 @@ fn analyze_insert(insert: &Insert) -> AppResult<StatementDetails> {
 
 fn analyze_update(update: &Update) -> AppResult<StatementDetails> {
     if !update.optimizer_hints.is_empty()
+        || update.on_cluster.is_some()
+        || update.settings.is_some()
         || update.from.is_some()
         || update.returning.is_some()
         || update.output.is_some()
@@ -290,6 +294,8 @@ fn analyze_update(update: &Update) -> AppResult<StatementDetails> {
 
 fn analyze_delete(delete: &Delete) -> AppResult<StatementDetails> {
     if !delete.optimizer_hints.is_empty()
+        || delete.on_cluster.is_some()
+        || delete.settings.is_some()
         || !delete.tables.is_empty()
         || delete.using.is_some()
         || delete.returning.is_some()
@@ -360,7 +366,8 @@ fn validate_table_with_joins(table: &TableWithJoins) -> AppResult<(String, Strin
             partitions,
             json_path,
             sample,
-            index_hints,
+            index_directives,
+            inheritance,
         } if args.is_none()
             && with_hints.is_empty()
             && version.is_none()
@@ -368,7 +375,8 @@ fn validate_table_with_joins(table: &TableWithJoins) -> AppResult<(String, Strin
             && partitions.is_empty()
             && json_path.is_none()
             && sample.is_none()
-            && index_hints.is_empty()
+            && index_directives.is_empty()
+            && inheritance.is_none()
             && alias.as_ref().is_none_or(|value| value.columns.is_empty()) =>
         {
             let validated_name = validate_object_name(name)?;
@@ -408,9 +416,12 @@ fn validate_object_name(name: &ObjectName) -> AppResult<String> {
 fn reject_unsafe_expressions(statement: &Statement) -> AppResult<()> {
     let result = visit_expressions(statement, |expression| match expression {
         Expr::Function(_) => ControlFlow::Break("function"),
-        Expr::Subquery(_) | Expr::Exists { .. } | Expr::InSubquery { .. } => {
-            ControlFlow::Break("subquery")
-        }
+        Expr::Subquery(_)
+        | Expr::Exists { .. }
+        | Expr::In {
+            target: InTarget::Subquery(_) | InTarget::Table { .. },
+            ..
+        } => ControlFlow::Break("subquery"),
         Expr::Value(value) if matches!(value.value, Value::Placeholder(_)) => {
             ControlFlow::Break("placeholder")
         }
@@ -467,9 +478,25 @@ mod tests {
     }
 
     #[test]
+    fn rejects_insert_identity_override() {
+        let error = analyze("INSERT INTO events (id) OVERRIDING USER VALUE VALUES (1)")
+            .expect_err("only plain INSERT VALUES is supported");
+        assert_eq!(error.code, "insert_form_denied");
+    }
+
+    #[test]
     fn rejects_missing_where() {
         let error = analyze("DELETE FROM accounts").expect_err("DELETE must be bounded");
         assert_eq!(error.code, "where_required");
+    }
+
+    #[test]
+    fn rejects_explicit_table_inheritance() {
+        for target in ["ONLY accounts", "accounts *"] {
+            let sql = format!("DELETE FROM {target} WHERE id = 1");
+            let error = analyze(&sql).expect_err("target must be a plain table");
+            assert_eq!(error.code, "table_factor_denied");
+        }
     }
 
     #[test]
