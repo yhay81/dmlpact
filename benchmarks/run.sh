@@ -5,7 +5,7 @@ export LC_ALL=C
 
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 result_path="${1:-${root_dir}/benchmark-results.json}"
-binary="${root_dir}/target/release/dmlpact"
+binary="${BENCHMARK_BINARY:-${root_dir}/target/release/dmlpact}"
 setup_sql="${root_dir}/benchmarks/setup.sql"
 sql_10k="${root_dir}/benchmarks/update-10k.sql"
 sql_100k="${root_dir}/benchmarks/update-100k.sql"
@@ -49,7 +49,10 @@ plan_lock="${temp_dir}/update-lock.plan.json"
 receipt_lock="${temp_dir}/update-lock.receipt.ndjson"
 
 cd "${root_dir}"
-cargo build --release --locked
+if [[ -z "${BENCHMARK_BINARY:-}" ]]; then
+  cargo build --release --locked
+fi
+test -x "${binary}"
 psql "${DMLPACT_DATABASE_URL}" -v ON_ERROR_STOP=1 -f "${setup_sql}" >/dev/null
 
 measure() {
