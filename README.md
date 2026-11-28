@@ -182,10 +182,10 @@ recomputes the pinned result: all 400 declared-supported statements are
 accepted, all 600 unsupported or ambiguous statements are rejected, and all
 1,000 statement classifications match exactly.
 
-The versioned [PostgreSQL performance harness](benchmarks/README.md) enforces
+The on-demand [PostgreSQL performance harness](benchmarks/README.md) enforces
 10,000-target plan/apply limits and bounded peak memory from 20 samples on
 Ubuntu 24.04. It also exercises the 100,000-target workflow and a bounded lock
-contention refusal, uploads every raw sample, and applies a noise-aware
+contention refusal, retains every raw sample, and applies a noise-aware
 regression envelope against the checked-in baseline.
 
 ## Security and limitations

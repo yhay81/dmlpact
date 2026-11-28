@@ -1,8 +1,9 @@
 # DMLPact performance baseline
 
-This directory defines and enforces DMLPact's reproducible PostgreSQL v1.0
-performance and resource thresholds on pull requests and in the weekly
-scheduled benchmark.
+Pull requests run the benchmark evaluator's unit tests and apply the three
+versioned SQL workloads to the pinned PostgreSQL fixture. The workflow checks
+which rows changed. Maintainers can run the full 20-sample performance
+evaluation on demand.
 
 ## Workloads
 
@@ -32,9 +33,8 @@ mutation execution. It is an end-to-end upper bound, not an isolated claim
 about client time. Enforcing the stronger end-to-end limit nevertheless proves
 that client overhead alone cannot exceed that same limit.
 
-Each sample performs untimed build and database reset. The workflow discards
-one warm-up and captures 20 samples against the same digest-pinned PostgreSQL
-image.
+The full harness builds the release binary once, resets the fixture for each
+sample, discards one warm-up, and captures 20 samples.
 
 ## Enforced thresholds
 
@@ -57,13 +57,15 @@ The supported environment is the `ubuntu-24.04` x86_64 runner and digest-pinned
 safety, `run.sh` refuses to reset any database whose current name is not exactly
 `dmlpact_benchmark`.
 
-Run manually with the **Benchmark** workflow, or against an expendable local
-database:
+The **Benchmark** workflow runs the short checks. For full measurements, use
+an expendable local database with the pinned PostgreSQL image and the same
+Ubuntu 24.04 runner image as the baseline. The collector reads the runner's
+actual `ImageOS` and `ImageVersion` environment values to identify the image.
 
 ```bash
 export DMLPACT_DATABASE_URL='postgresql://postgres:postgres@127.0.0.1:5432/dmlpact_benchmark'
-benchmarks/run.sh benchmark-results.json
-jq . benchmark-results.json
+export DMLPACT_POSTGRES_IMAGE='postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193'
+benchmarks/full.sh
 ```
 
 Run evaluator tests with:
@@ -76,7 +78,7 @@ GNU `time`, GNU `stat`, `timeout`, `psql`, `jq`, Git, Cargo, and the locked Rust
 dependency graph are required. Plans and receipts are temporary and are not
 uploaded.
 
-The workflow uploads all 20 raw samples and the aggregate evaluation for 90
-days, including raw samples from a failed threshold evaluation. The checked-in
-baseline is refreshed only from a successful evaluation of the exact commit on
-the fixed runner class.
+The full harness prints its output directory. It retains the warm-up, all
+completed samples, and the evaluation even when a threshold fails. The
+checked-in baseline is refreshed only from a successful evaluation of the
+exact commit on the fixed runner class.

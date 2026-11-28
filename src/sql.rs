@@ -2,8 +2,8 @@ use std::{fs, ops::ControlFlow, path::Path};
 
 use sqlparser::{
     ast::{
-        visit_expressions, Delete, Expr, FromTable, Insert, ObjectName, SetExpr, Statement,
-        TableFactor, TableObject, TableWithJoins, Update, Value,
+        visit_expressions, Delete, Expr, FromTable, InTarget, Insert, ObjectName, SetExpr,
+        Statement, TableFactor, TableObject, TableWithJoins, Update, Value,
     },
     dialect::PostgreSqlDialect,
     parser::Parser,
@@ -360,7 +360,8 @@ fn validate_table_with_joins(table: &TableWithJoins) -> AppResult<(String, Strin
             partitions,
             json_path,
             sample,
-            index_hints,
+            index_directives,
+            inheritance,
         } if args.is_none()
             && with_hints.is_empty()
             && version.is_none()
@@ -368,7 +369,8 @@ fn validate_table_with_joins(table: &TableWithJoins) -> AppResult<(String, Strin
             && partitions.is_empty()
             && json_path.is_none()
             && sample.is_none()
-            && index_hints.is_empty()
+            && index_directives.is_empty()
+            && inheritance.is_none()
             && alias.as_ref().is_none_or(|value| value.columns.is_empty()) =>
         {
             let validated_name = validate_object_name(name)?;
@@ -408,9 +410,12 @@ fn validate_object_name(name: &ObjectName) -> AppResult<String> {
 fn reject_unsafe_expressions(statement: &Statement) -> AppResult<()> {
     let result = visit_expressions(statement, |expression| match expression {
         Expr::Function(_) => ControlFlow::Break("function"),
-        Expr::Subquery(_) | Expr::Exists { .. } | Expr::InSubquery { .. } => {
-            ControlFlow::Break("subquery")
-        }
+        Expr::Subquery(_)
+        | Expr::Exists { .. }
+        | Expr::In {
+            target: InTarget::Subquery(_) | InTarget::Table { .. },
+            ..
+        } => ControlFlow::Break("subquery"),
         Expr::Value(value) if matches!(value.value, Value::Placeholder(_)) => {
             ControlFlow::Break("placeholder")
         }
@@ -470,6 +475,15 @@ mod tests {
     fn rejects_missing_where() {
         let error = analyze("DELETE FROM accounts").expect_err("DELETE must be bounded");
         assert_eq!(error.code, "where_required");
+    }
+
+    #[test]
+    fn rejects_explicit_table_inheritance() {
+        for target in ["ONLY accounts", "accounts *"] {
+            let sql = format!("DELETE FROM {target} WHERE id = 1");
+            let error = analyze(&sql).expect_err("target must be a plain table");
+            assert_eq!(error.code, "table_factor_denied");
+        }
     }
 
     #[test]
